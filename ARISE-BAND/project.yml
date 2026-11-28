@@ -8,7 +8,16 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: AriseBand
+      - path: .
+        excludes:
+          - "build/**"
+          - "Payload/**"
+          - "*.ipa"
+          - "*.xcodeproj/**"
+          - "project.yml"
+          - "README.md"
+          - ".git/**"
+          - ".github/**"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.venu.ariseband
@@ -27,7 +36,7 @@ targets:
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: "ARISE BAND saves completed bodyweight workouts to Apple Health."
         CODE_SIGNING_ALLOWED: "NO"
     info:
-      path: AriseBand/Info.plist
+      path: Info.plist
       properties:
         UIBackgroundModes:
           - bluetooth-central
