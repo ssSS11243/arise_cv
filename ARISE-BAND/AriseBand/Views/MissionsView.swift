@@ -1,50 +1,52 @@
 import SwiftUI
+import SwiftData
 
 struct MissionsView: View {
-    @State private var quests: [DailyQuestItem] = [
-        DailyQuestItem(title: "Reach Step Target", category: "ENDURANCE", targetLabel: "8,000 steps", xpReward: 120, statBoost: "+1 END", difficulty: "NORMAL", isCompleted: false),
-        DailyQuestItem(title: "Complete a Bodyweight Workout", category: "STRENGTH", targetLabel: "1 full session", xpReward: 150, statBoost: "+1 STR", difficulty: "HARD", isCompleted: false),
-        DailyQuestItem(title: "Full-Body Mobility & Stretch", category: "AGILITY", targetLabel: "10 minutes", xpReward: 60, statBoost: "+1 AGI", difficulty: "EASY", isCompleted: false),
-        DailyQuestItem(title: "Brisk Outdoor Walk", category: "ENDURANCE", targetLabel: "30 minutes", xpReward: 90, statBoost: "+1 END", difficulty: "NORMAL", isCompleted: false),
-        DailyQuestItem(title: "Sufficient Recovery Sleep", category: "VITALITY", targetLabel: "7.5 hours", xpReward: 100, statBoost: "+1 VIT", difficulty: "NORMAL", isCompleted: false),
-        DailyQuestItem(title: "Hydration Target", category: "VITALITY", targetLabel: "2.5 Liters", xpReward: 50, statBoost: "+1 VIT", difficulty: "EASY", isCompleted: false),
-        DailyQuestItem(title: "Focused Reading / Study", category: "WISDOM", targetLabel: "20 minutes", xpReward: 80, statBoost: "+1 WIS", difficulty: "NORMAL", isCompleted: false)
-    ]
-    
+    @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var systemEngine: HunterSystemEngine
+
+    @Query private var profiles: [HunterProfile]
+    @Query(sort: \QuestRecord.sortOrder) private var quests: [QuestRecord]
+    @Query(sort: \QuestHistoryEntry.completedAt, order: .reverse) private var history: [QuestHistoryEntry]
+
+    @State private var showAddSheet = false
+    @State private var newTitle = ""
+    @State private var newTarget = "1 session"
+    @State private var newXP = 100
+    @State private var newStat = "DISC"
+    @State private var newDifficulty = "NORMAL"
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
-                HUDSectionHeader(tag: "DAILY & WEEKLY DIRECTIVES", title: "Quest Log")
-                
-                HUDPanel(accent: HunterTheme.neonCyan) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("MIDNIGHT RESET PROTOCOL")
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(HunterTheme.neonCyan)
-                            Text("Quests reset at 00:00 local time. History is preserved.")
-                                .font(.system(size: 12))
-                                .foregroundStyle(HunterTheme.textSecondary)
-                        }
-                        Spacer()
-                        Image(systemName: "clock.arrow.2.circlepath")
-                            .font(.title2)
-                            .foregroundStyle(HunterTheme.neonCyan)
+                HStack {
+                    HUDSectionHeader(tag: "DAILY DIRECTIVES", title: "Quest Log")
+                    Button {
+                        HapticEngine.tap()
+                        showAddSheet = true
+                    } label: {
+                        Label("ADD", systemImage: "plus")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(HunterTheme.neonCyan, in: Capsule())
+                            .foregroundStyle(HunterTheme.voidBlack)
                     }
                 }
-                
-                ForEach($quests) { $quest in
-                    HUDPanel(accent: quest.isCompleted ? HunterTheme.emeraldPulse : HunterTheme.electricBlue, padding: 14) {
+
+                ForEach(quests) { quest in
+                    HUDPanel(accent: quest.isCompletedToday ? HunterTheme.emeraldPulse : HunterTheme.electricBlue, padding: 14) {
                         HStack(spacing: 12) {
                             Button {
-                                HapticEngine.systemAlert()
-                                withAnimation { quest.isCompleted.toggle() }
+                                if let profile = profiles.first {
+                                    systemEngine.toggleQuest(quest, profile: profile, context: modelContext)
+                                }
                             } label: {
-                                Image(systemName: quest.isCompleted ? "checkmark.circle.fill" : "circle")
+                                Image(systemName: quest.isCompletedToday ? "checkmark.circle.fill" : "circle")
                                     .font(.title2)
-                                    .foregroundStyle(quest.isCompleted ? HunterTheme.emeraldPulse : HunterTheme.neonCyan)
+                                    .foregroundStyle(quest.isCompletedToday ? HunterTheme.emeraldPulse : HunterTheme.neonCyan)
                             }
-                            
+
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Text(quest.difficulty)
@@ -53,29 +55,99 @@ struct MissionsView: View {
                                         .padding(.vertical, 2)
                                         .background(HunterTheme.neonCyan.opacity(0.15), in: Capsule())
                                         .foregroundStyle(HunterTheme.neonCyan)
-                                    
-                                    Text(quest.statBoost)
+
+                                    Text("+1 \(quest.statCode)")
                                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                                         .foregroundStyle(HunterTheme.emeraldPulse)
                                 }
-                                
+
                                 Text(quest.title)
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(HunterTheme.textPrimary)
-                                
+
                                 Text("Target: \(quest.targetLabel)")
                                     .font(.system(size: 12))
                                     .foregroundStyle(HunterTheme.textSecondary)
                             }
                             Spacer()
-                            Text("+\(quest.xpReward) XP")
+                            Text("+\(quest.baseXP) XP")
                                 .font(.system(size: 13, weight: .black, design: .monospaced))
                                 .foregroundStyle(HunterTheme.amberAlert)
                         }
                     }
                 }
+
+                if !history.isEmpty {
+                    HUDSectionHeader(tag: "ARCHIVE", title: "Completed Mission History", accent: HunterTheme.emeraldPulse)
+
+                    ForEach(history.prefix(10)) { entry in
+                        HUDPanel(accent: HunterTheme.emeraldPulse, padding: 12) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.questTitle)
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(HunterTheme.textPrimary)
+                                    Text(entry.completedAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(HunterTheme.textMuted)
+                                }
+                                Spacer()
+                                Text("+\(entry.xpAwarded) XP")
+                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(HunterTheme.emeraldPulse)
+                            }
+                        }
+                    }
+                }
             }
             .padding(16)
+        }
+        .sheet(isPresented: $showAddSheet) {
+            NavigationStack {
+                Form {
+                    Section("Quest Details") {
+                        TextField("Quest Title (e.g., Cold Shower)", text: $newTitle)
+                        TextField("Target (e.g., 5 minutes)", text: $newTarget)
+                        Picker("Difficulty", selection: $newDifficulty) {
+                            Text("EASY").tag("EASY")
+                            Text("NORMAL").tag("NORMAL")
+                            Text("HARD").tag("HARD")
+                        }
+                        Picker("Stat Boost", selection: $newStat) {
+                            Text("STR").tag("STR")
+                            Text("VIT").tag("VIT")
+                            Text("END").tag("END")
+                            Text("AGI").tag("AGI")
+                            Text("DISC").tag("DISC")
+                            Text("WIS").tag("WIS")
+                        }
+                        Stepper("Base XP: \(newXP)", value: $newXP, in: 20...500, step: 10)
+                    }
+                }
+                .navigationTitle("New Custom Quest")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { showAddSheet = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            guard !newTitle.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                            systemEngine.addCustomQuest(
+                                title: newTitle,
+                                category: newStat,
+                                targetLabel: newTarget,
+                                baseXP: newXP,
+                                statCode: newStat,
+                                difficulty: newDifficulty,
+                                context: modelContext
+                            )
+                            newTitle = ""
+                            showAddSheet = false
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.medium])
         }
     }
 }
