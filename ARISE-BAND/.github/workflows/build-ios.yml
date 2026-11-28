@@ -1,5 +1,4 @@
 name: Build ARISE BAND IPA
-
 on:
   push:
     branches: [ main ]
