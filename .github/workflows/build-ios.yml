@@ -1,0 +1,67 @@
+name: Build ARISE BAND IPA
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: "[1/5] Checkout Repository"
+        uses: actions/checkout@v5
+
+      - name: "[2/5] Install XcodeGen"
+        run: |
+          set -euo pipefail
+          echo "Progress: [████░░░░░░░░░░░░░░░░] 20% - Installing XcodeGen"
+          brew install xcodegen
+
+      - name: "[3/5] Generate Xcode Project"
+        run: |
+          set -euo pipefail
+          echo "Progress: [████████░░░░░░░░░░░░] 40% - Generating AriseBand.xcodeproj"
+          xcodegen generate
+
+      - name: "[4/5] Compile Swift & Build Unsigned iOS App"
+        shell: bash
+        run: |
+          set +e
+          echo "Progress: [██████████████░░░░░░] 70% - Compiling Swift sources"
+          xcodebuild \
+            -project AriseBand.xcodeproj \
+            -scheme AriseBand \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "=== XCODEBUILD ERRORS ==="
+            grep -E "error:|BUILD FAILED" build.log || tail -n 60 build.log
+            exit $EXIT_CODE
+          fi
+          echo "Progress: [██████████████████░░] 90% - Compilation succeeded"
+
+      - name: "[5/5] Package Unsigned IPA"
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PATH="build/Build/Products/Release-iphoneos/AriseBand.app"
+          test -d "$APP_PATH"
+          rm -rf Payload AriseBand-Unsigned.ipa
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -r AriseBand-Unsigned.ipa Payload
+          echo "Progress: [████████████████████] 100% - AriseBand-Unsigned.ipa ready"
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AriseBand-iOS-IPA
+          path: AriseBand-Unsigned.ipa
