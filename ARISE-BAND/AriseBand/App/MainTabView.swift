@@ -1,48 +1,58 @@
 import SwiftUI
+import SwiftData
 
 struct MainTabView: View {
+    @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var systemEngine: HunterSystemEngine
+
     @State private var selectedDestination: AppDestination = .dashboard
     @State private var showSystemDrawer = false
-    
+
     private let primaryTabs: [AppDestination] = [
         .dashboard, .status, .missions, .workouts, .smartband
     ]
-    
+
     var body: some View {
         ZStack(alignment: .bottom) {
             HunterTheme.voidBlack.ignoresSafeArea()
-            
-            // Ambient HUD Grid Background
-            HUDGridBackground()
-                .ignoresSafeArea()
-            
-            // Active Screen
-            Group {
-                switch selectedDestination {
-                case .dashboard:
-                    DashboardView(onNavigate: { selectedDestination = $0 })
-                case .status:
-                    HunterStatusView()
-                case .smartband:
-                    SmartbandView()
-                case .missions:
-                    MissionsView()
-                case .workouts:
-                    WorkoutsView()
-                case .sleep:
-                    SleepRecoveryView()
-                case .statistics:
-                    StatisticsView()
-                case .achievements:
-                    AchievementsView()
-                case .settings:
-                    SettingsView()
+            HUDGridBackground().ignoresSafeArea()
+
+            activeScreenView
+                .padding(.bottom, 76)
+
+            // Animated XP / Level-Up Notification Banner
+            if let bannerTitle = systemEngine.activeBannerTitle {
+                VStack {
+                    HUDPanel(accent: systemEngine.isLevelUpBanner ? HunterTheme.amberAlert : HunterTheme.emeraldPulse, padding: 12) {
+                        HStack(spacing: 12) {
+                            Image(systemName: systemEngine.isLevelUpBanner ? "arrow.up.circle.fill" : "bolt.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(systemEngine.isLevelUpBanner ? HunterTheme.amberAlert : HunterTheme.emeraldPulse)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(bannerTitle)
+                                    .font(.system(size: 13, weight: .black, design: .monospaced))
+                                    .foregroundStyle(HunterTheme.textPrimary)
+                                if let sub = systemEngine.activeBannerSubtitle {
+                                    Text(sub)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(HunterTheme.textSecondary)
+                                }
+                            }
+                            Spacer()
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    Spacer()
                 }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(10)
             }
-            .padding(.bottom, 76)
-            
-            // Futuristic Bottom Navigation Bar
+
             bottomNavigationBar
+        }
+        .onAppear {
+            systemEngine.bootstrapIfNeeded(context: modelContext)
         }
         .sheet(isPresented: $showSystemDrawer) {
             SystemModuleDrawer(
@@ -53,7 +63,33 @@ struct MainTabView: View {
             .presentationDragIndicator(.visible)
         }
     }
-    
+
+    @ViewBuilder
+    private var activeScreenView: some View {
+        switch selectedDestination {
+        case .dashboard:
+            DashboardView(onNavigate: { destination in
+                selectedDestination = destination
+            })
+        case .status:
+            HunterStatusView()
+        case .smartband:
+            SmartbandView()
+        case .missions:
+            MissionsView()
+        case .workouts:
+            WorkoutsView()
+        case .sleep:
+            SleepRecoveryView()
+        case .statistics:
+            StatisticsView()
+        case .achievements:
+            AchievementsView()
+        case .settings:
+            SettingsView()
+        }
+    }
+
     private var bottomNavigationBar: some View {
         HStack(spacing: 4) {
             ForEach(primaryTabs) { tab in
@@ -78,8 +114,7 @@ struct MainTabView: View {
                     )
                 }
             }
-            
-            // More Modules Button (Sleep, Stats, Achievements, Settings)
+
             Button {
                 HapticEngine.tap()
                 showSystemDrawer = true
@@ -113,7 +148,7 @@ struct MainTabView: View {
         .padding(.horizontal, 12)
         .padding(.bottom, 6)
     }
-    
+
     private func shortLabel(for destination: AppDestination) -> String {
         switch destination {
         case .dashboard: return "HOME"
@@ -129,18 +164,18 @@ struct MainTabView: View {
 struct SystemModuleDrawer: View {
     @Binding var selected: AppDestination
     @Binding var isPresented: Bool
-    
+
     private let secondaryModules: [AppDestination] = [
         .sleep, .statistics, .achievements, .settings
     ]
-    
+
     var body: some View {
         ZStack {
             HunterTheme.voidBlack.ignoresSafeArea()
-            
+
             VStack(alignment: .leading, spacing: 18) {
                 HUDSectionHeader(tag: "SYSTEM MODULES", title: "Additional Hunter Interfaces")
-                
+
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     ForEach(secondaryModules) { module in
                         Button {
