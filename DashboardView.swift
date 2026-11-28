@@ -1,4 +1,4 @@
-﻿import SwiftUI
+import SwiftUI
 import SwiftData
 
 struct DashboardView: View {
@@ -86,9 +86,9 @@ struct DashboardView: View {
                 HStack {
                     Text("XP PROGRESS TO LEVEL \(String(format: "%02d", currentLevel + 1))").font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(HunterTheme.textSecondary)
                     Spacer()
-                    Text("\(xpProgress.current) / \(xpProgress.required) XP").font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(HunterTheme.neonCyan)
+                    Text("\(xpProgress.0) / \(xpProgress.1) XP").font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(HunterTheme.neonCyan)
                 }
-                HUDProgressBar(progress: max(0.03, xpProgress.fraction), accent: HunterTheme.neonCyan, height: 9)
+                HUDProgressBar(progress: max(0.03, xpProgress.2), accent: HunterTheme.neonCyan, height: 9)
             }
         }
     }
