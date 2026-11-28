@@ -15,6 +15,7 @@ targets:
           - "*.ipa"
           - "*.xcodeproj/**"
           - "project.yml"
+          - "Info.plist"
           - "README.md"
           - ".git/**"
           - ".github/**"
@@ -34,9 +35,5 @@ targets:
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "ARISE BAND uses Bluetooth to scan, connect, and read live telemetry from your smartband."
         INFOPLIST_KEY_NSHealthShareUsageDescription: "ARISE BAND reads your steps, distance, active energy, heart rate, and sleep data to calculate Hunter XP."
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: "ARISE BAND saves completed bodyweight workouts to Apple Health."
+        INFOPLIST_KEY_UIBackgroundModes: "bluetooth-central"
         CODE_SIGNING_ALLOWED: "NO"
-    info:
-      path: Info.plist
-      properties:
-        UIBackgroundModes:
-          - bluetooth-central
