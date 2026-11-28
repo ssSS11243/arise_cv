@@ -1,10 +1,22 @@
 import SwiftUI
+import SwiftData
+import Combine
 
 struct WorkoutsView: View {
+    @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var systemEngine: HunterSystemEngine
+
+    @Query private var profiles: [HunterProfile]
+    @Query(sort: \WorkoutLogEntry.loggedAt, order: .reverse) private var workoutLogs: [WorkoutLogEntry]
+
     @State private var timerSeconds: Int = 0
     @State private var isTimerRunning = false
-    let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-    
+    @State private var selectedExercise: BodyweightExercise?
+    @State private var logSets: Int = 3
+    @State private var logReps: Int = 15
+
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
     private let exercises: [BodyweightExercise] = [
         BodyweightExercise(name: "Push-Ups", targetMuscle: "Chest • Triceps • Front Delts", defaultReps: "4 Sets × 15 Reps", xpPerSet: 35, primaryStat: "STR", requiresEquipment: false),
         BodyweightExercise(name: "Bodyweight Squats", targetMuscle: "Quads • Glutes • Core", defaultReps: "4 Sets × 20 Reps", xpPerSet: 35, primaryStat: "STR", requiresEquipment: false),
@@ -13,13 +25,12 @@ struct WorkoutsView: View {
         BodyweightExercise(name: "Burpees", targetMuscle: "Full-Body Conditioning", defaultReps: "3 Sets × 12 Reps", xpPerSet: 45, primaryStat: "END", requiresEquipment: false),
         BodyweightExercise(name: "Pull-Ups (Optional Bar)", targetMuscle: "Lats • Biceps • Upper Back", defaultReps: "4 Sets × 8 Reps", xpPerSet: 50, primaryStat: "STR", requiresEquipment: true)
     ]
-    
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 18) {
                 HUDSectionHeader(tag: "COMBAT CONDITIONING", title: "Bodyweight Training")
-                
-                // Active Workout / Rest Timer
+
                 HUDPanel(accent: HunterTheme.crimsonDanger) {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
@@ -42,7 +53,7 @@ struct WorkoutsView: View {
                                     .padding(14)
                                     .background(HunterTheme.neonCyan, in: Circle())
                             }
-                            
+
                             Button {
                                 HapticEngine.tap()
                                 isTimerRunning = false
@@ -62,8 +73,7 @@ struct WorkoutsView: View {
                         timerSeconds += 1
                     }
                 }
-                
-                // Exercise Modules
+
                 ForEach(exercises) { item in
                     HUDPanel(accent: HunterTheme.neonCyan, padding: 14) {
                         HStack {
@@ -84,18 +94,46 @@ struct WorkoutsView: View {
                                 Text(item.targetMuscle)
                                     .font(.system(size: 12))
                                     .foregroundStyle(HunterTheme.textSecondary)
-                                Text(item.defaultReps)
+                                Text("\(item.defaultReps) • +\(item.xpPerSet) XP/set (\(item.primaryStat))")
                                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                                     .foregroundStyle(HunterTheme.neonCyan)
                             }
                             Spacer()
-                            VStack(alignment: .trailing, spacing: 4) {
-                                Text("+\(item.xpPerSet) XP/SET")
-                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            Button {
+                                HapticEngine.tap()
+                                logSets = 3
+                                logReps = 15
+                                selectedExercise = item
+                            } label: {
+                                Text("LOG")
+                                    .font(.system(size: 12, weight: .black, design: .monospaced))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(HunterTheme.cyanBlueGradient, in: RoundedRectangle(cornerRadius: 10))
+                                    .foregroundStyle(HunterTheme.voidBlack)
+                            }
+                        }
+                    }
+                }
+
+                if !workoutLogs.isEmpty {
+                    HUDSectionHeader(tag: "COMBAT LOG", title: "Recent Workout History", accent: HunterTheme.emeraldPulse)
+
+                    ForEach(workoutLogs.prefix(8)) { log in
+                        HUDPanel(accent: HunterTheme.emeraldPulse, padding: 12) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(log.exerciseName) — \(log.setsCompleted) × \(log.repsPerSet)")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(HunterTheme.textPrimary)
+                                    Text(log.loggedAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(HunterTheme.textMuted)
+                                }
+                                Spacer()
+                                Text("+\(log.xpEarned) XP")
+                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
                                     .foregroundStyle(HunterTheme.emeraldPulse)
-                                Text(item.primaryStat)
-                                    .font(.system(size: 10, weight: .black, design: .monospaced))
-                                    .foregroundStyle(HunterTheme.textMuted)
                             }
                         }
                     }
@@ -103,8 +141,45 @@ struct WorkoutsView: View {
             }
             .padding(16)
         }
+        .sheet(item: $selectedExercise) { exercise in
+            NavigationStack {
+                Form {
+                    Section(exercise.name) {
+                        Stepper("Sets Completed: \(logSets)", value: $logSets, in: 1...15)
+                        Stepper("Reps / Seconds per Set: \(logReps)", value: $logReps, in: 1...200)
+                        Text("Reward: +\(logSets * exercise.xpPerSet) Base XP • +1 \(exercise.primaryStat)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .navigationTitle("Log Workout Set")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { selectedExercise = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Complete") {
+                            if let profile = profiles.first {
+                                systemEngine.logWorkout(
+                                    exerciseName: exercise.name,
+                                    sets: logSets,
+                                    repsPerSet: logReps,
+                                    durationSeconds: timerSeconds,
+                                    xpPerSet: exercise.xpPerSet,
+                                    primaryStat: exercise.primaryStat,
+                                    profile: profile,
+                                    context: modelContext
+                                )
+                            }
+                            selectedExercise = nil
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.medium])
+        }
     }
-    
+
     private func formatTime(_ totalSeconds: Int) -> String {
         let mins = totalSeconds / 60
         let secs = totalSeconds % 60
