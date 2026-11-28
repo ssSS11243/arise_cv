@@ -8,17 +8,9 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: .
+      - path: AriseBand
         excludes:
-          - "build/**"
-          - "Payload/**"
-          - "*.ipa"
-          - "*.xcodeproj/**"
-          - "project.yml"
-          - "Info.plist"
-          - "README.md"
-          - ".git/**"
-          - ".github/**"
+          - "**/*.plist"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.venu.ariseband
