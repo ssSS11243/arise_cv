@@ -11,16 +11,28 @@ jobs:
     runs-on: macos-26
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Check Xcode & SDK Availability
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -showsdks
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          set -euo pipefail
+          brew install xcodegen
 
       - name: Generate Xcode Project
-        run: xcodegen generate
+        run: |
+          set -euo pipefail
+          xcodegen generate
 
       - name: Build Unsigned iOS App
+        shell: bash
         run: |
+          set -euo pipefail
           xcodebuild \
             -project AriseBand.xcodeproj \
             -scheme AriseBand \
@@ -32,9 +44,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
       - name: Package Unsigned IPA
+        shell: bash
         run: |
+          set -euo pipefail
+          APP_PATH="build/Build/Products/Release-iphoneos/AriseBand.app"
+          test -d "$APP_PATH"
+          rm -rf Payload AriseBand-Unsigned.ipa
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/AriseBand.app Payload/
+          cp -r "$APP_PATH" Payload/
           zip -r AriseBand-Unsigned.ipa Payload
 
       - name: Upload IPA Artifact
